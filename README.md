@@ -47,7 +47,9 @@ This project currently has the four generated marketing CSVs locally under `Data
 
 - PostgreSQL and SQL for relational storage and analysis
 - Python, Pandas, and NumPy for validation and analysis
-- SciPy for planned statistical work and Matplotlib for planned charts
+- SciPy for statistical testing and confidence intervals
+- Matplotlib for conversion-rate visualization
+- SQLAlchemy and psycopg2-binary for connecting Python to PostgreSQL
 - pgAdmin for database administration
 
 Current Python scripts import Pandas and NumPy. SciPy and Matplotlib will be added to `requirements.txt` when analysis code uses them.
@@ -67,6 +69,8 @@ This is the tracked structure on GitHub. CSVs and empty local folders are exclud
 ├── 03_corrected_sql_analysis.sql
 ├── 04_marketing_tables_import.sql
 ├── README.md
+├── notebooks/
+│   └── 05_ab_testing.ipynb
 ├── README_synthetic_marketing_extension.md
 ├── check_marketing_roi.py
 ├── docs/
@@ -87,7 +91,7 @@ This is the tracked structure on GitHub. CSVs and empty local folders are exclud
 3. Run existing Python scripts from the project root so their relative paths resolve.
 4. Run SQL in the intended PostgreSQL database using credentials configured locally; never commit credentials or database configuration.
 
-No analysis findings or charts are claimed in this setup documentation. The six modules are pending completion and validation.
+The A/B testing notebook is available at [notebooks/05_ab_testing.ipynb](notebooks/05_ab_testing.ipynb). It analyzes the October 2024 assignment cohort and reports a non-significant difference in paid conversion. Other analysis modules remain pending completion and validation.
 
 ## GitHub and licensing status
 
