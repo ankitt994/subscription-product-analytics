@@ -1,0 +1,368 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A/B Testing — Paywall Onboarding</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:920px;margin:36px auto;padding:0 22px;color:#24292f}h1,h2,h3{line-height:1.25}h2{border-bottom:1px solid #ddd;padding-bottom:8px;margin-top:2em}pre{white-space:pre-wrap;overflow:auto;background:#f6f8fa;border:1px solid #ddd;border-radius:7px;padding:14px}code{font-family:ui-monospace,monospace}pre code{background:none}p,li{max-width:85ch}section{margin:1.2em 0}.output{background:#fff}footer{margin-top:3em;color:#666}</style></head><body><header><p><strong>Subscription Product Analytics</strong></p><h1>A/B Testing: Paywall Onboarding Experiment</h1><p>HTML export of the project notebook. Database cells require the local PostgreSQL setup to execute.</p></header><section><h1>A/B Testing: Paywall Onboarding Experiment</h1>
+<h2>1. Business Objective</h2>
+<h3>Background</h3>
+<p>A subscription-based product wants to evaluate whether a modified paywall onboarding experience improves the likelihood of users becoming paying subscribers.</p>
+<p>The experiment contains two variants:</p>
+<ul>
+<li><strong>Variant A (Control):</strong> Existing paywall onboarding experience.</li>
+<li><strong>Variant B (Treatment):</strong> Modified paywall onboarding experience.</li>
+</ul>
+<h3>Business Question</h3>
+<p>Does the modified onboarding experience (Variant B) improve paid subscription conversion compared with the existing experience (Variant A)?</p>
+<h3>Experiment Scope</h3>
+<ul>
+<li>Experiment name: <code>paywall_onboarding_v1</code></li>
+<li>Assignment cohort: October 2024</li>
+<li>Control group: Variant A</li>
+<li>Treatment group: Variant B</li>
+<li>Primary metric: Paid subscription conversion rate</li>
+<li>Conversion observation window: 30 days after assignment</li>
+</ul>
+<h3>Success Criteria</h3>
+<p>Variant B should demonstrate a higher paid conversion rate than Variant A, supported by statistical evidence.</p>
+<h2>2. Analysis Approach</h2>
+<ol>
+<li>Connect Python to PostgreSQL using SQLAlchemy.</li>
+<li>Extract the October experiment cohort and subscription outcomes.</li>
+<li>Validate the extracted data.</li>
+<li>Calculate paid conversion rates.</li>
+<li>Measure absolute and relative conversion lift.</li>
+<li>Conduct a two-proportion z-test.</li>
+<li>Calculate a confidence interval.</li>
+<li>Interpret the findings and provide a business recommendation.</li>
+</ol></section>
+<section><h2>Environment Setup</h2>
+<p>Install the project dependencies from the repository's <code>requirements.txt</code> file. Run this cell once in the notebook environment if the libraries are not already installed.</p></section>
+<pre><code>from pathlib import Path
+
+requirements_path = Path("requirements.txt")
+if not requirements_path.exists():
+    requirements_path = Path("../requirements.txt")
+
+%pip install -r {requirements_path}</code></pre>
+<section><h2>3. Database Connection</h2>
+<p>Connect the notebook to the local PostgreSQL database using SQLAlchemy. The database and source CSV tables must already be set up locally before running this analysis.</p>
+<p>The password is requested securely at runtime and is not stored in the notebook.</p></section>
+<pre><code>from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL
+from getpass import getpass
+import pandas as pd
+
+# Database configuration
+DB_USER = "postgres"
+DB_HOST = "localhost"
+DB_PORT = 5433
+DB_NAME = "subscription_product_analytics"
+
+DB_PASSWORD = getpass("Enter PostgreSQL password: ")
+
+# URL.create safely handles special characters in the password.
+DATABASE_URL = URL.create(
+    drivername="postgresql+psycopg2",
+    username=DB_USER,
+    password=DB_PASSWORD,
+    host=DB_HOST,
+    port=DB_PORT,
+    database=DB_NAME
+)
+
+engine = create_engine(DATABASE_URL)
+
+# Test database connection
+with engine.connect() as connection:
+    result = connection.execute(text("SELECT 1"))
+    print("Database connection successful:", result.scalar())</code></pre>
+<pre class="output">Enter PostgreSQL password:  ········
+</pre>
+<pre class="output">Database connection successful: 1
+</pre>
+<section><h2>4. Data Extraction</h2>
+<p>Extract users assigned to the <code>paywall_onboarding_v1</code> experiment during October 2024.</p>
+<p>Join the experiment assignment table with the subscriptions table to identify users who started a paid subscription within 30 days of their assignment date.</p>
+<p><strong>Unit of analysis:</strong> One assigned user.</p>
+<p><strong>Primary outcome:</strong> Whether the user started a paid subscription within 30 days of assignment (1 = converted, 0 = not converted).</p></section>
+<pre><code>query = """
+SELECT
+    ea.user_id,
+    ea.variant,
+    ea.assignment_date,
+    CASE
+        WHEN EXISTS (
+            SELECT 1
+            FROM subscriptions s
+            WHERE s.user_id = ea.user_id
+              AND s.paid_start_date &gt;= ea.assignment_date
+              AND s.paid_start_date &lt; ea.assignment_date + INTERVAL '30 days'
+        )
+        THEN 1
+        ELSE 0
+    END AS converted
+FROM experiment_assignment ea
+WHERE ea.experiment_name = 'paywall_onboarding_v1'
+  AND ea.assignment_date &gt;= DATE '2024-10-01'
+  AND ea.assignment_date &lt; DATE '2024-11-01'
+ORDER BY ea.user_id;
+"""
+
+experiment_df = pd.read_sql(query, engine)
+
+experiment_df.head()</code></pre>
+<pre class="output">   user_id variant assignment_date  converted
+0        1       A      2024-10-19          0
+1        7       B      2024-10-14          0
+2        8       A      2024-10-23          0
+3       21       B      2024-10-13          0
+4       25       A      2024-10-20          1</pre>
+<section><h2>5. Data Validation</h2>
+<p>Validate the extracted experiment cohort before performing statistical analysis.</p>
+<p>Checks include:</p>
+<ul>
+<li>Total number of assigned users.</li>
+<li>User distribution across variants.</li>
+<li>Duplicate user assignments.</li>
+<li>Missing values.</li>
+<li>Valid conversion outcome values (0 or 1).</li>
+</ul></section>
+<pre><code>print("Dataset shape:", experiment_df.shape)
+
+print("\nVariant distribution:")
+print(experiment_df["variant"].value_counts().sort_index())
+
+print("\nDuplicate user IDs:", experiment_df["user_id"].duplicated().sum())
+
+print("\nMissing values:")
+print(experiment_df.isnull().sum())
+
+print("\nConversion values:")
+print(experiment_df["converted"].value_counts().sort_index())
+
+# Confirm the extracted data meets the expected structure.
+assert experiment_df["user_id"].is_unique, "Duplicate user IDs found."
+assert experiment_df.isnull().sum().sum() == 0, "Missing values found."
+assert set(experiment_df["variant"].unique()) == {"A", "B"}, "Unexpected variant labels found."
+assert set(experiment_df["converted"].unique()).issubset({0, 1}), "Unexpected conversion values found."</code></pre>
+<pre class="output">Dataset shape: (3854, 4)
+
+Variant distribution:
+variant
+A    1907
+B    1947
+Name: count, dtype: int64
+
+Duplicate user IDs: 0
+
+Missing values:
+user_id            0
+variant            0
+assignment_date    0
+converted          0
+dtype: int64
+
+Conversion values:
+converted
+0    3137
+1     717
+Name: count, dtype: int64
+</pre>
+<section><h2>6. Conversion Rate Analysis</h2>
+<p>Compare paid subscription conversion between the control group (A) and treatment group (B).</p>
+<p>The conversion rate is calculated as:</p>
+<p>Conversion Rate = (Users Converted / Total Assigned Users) × 100</p>
+<p>This comparison helps determine which onboarding variant has the higher observed paid conversion rate.</p></section>
+<pre><code>conversion_summary = (
+    experiment_df
+    .groupby("variant")
+    .agg(
+        assigned_users=("user_id", "nunique"),
+        converted_users=("converted", "sum"),
+        conversion_rate=("converted", "mean")
+    )
+    .reset_index()
+)
+
+conversion_summary["conversion_rate"] *= 100
+
+conversion_summary.round(2)</code></pre>
+<pre class="output">  variant  assigned_users  converted_users  conversion_rate
+0       A            1907              342            17.93
+1       B            1947              375            19.26</pre>
+<section><ul>
+<li>Absolute lift: 19.26% − 17.93% = 1.33 percentage points</li>
+<li>Relative lift: approximately 7.42%</li>
+</ul>
+<h5>So, B shows a 1.33 percentage-point improvement in paid conversion. But we haven't established whether this difference is statistically significant yet.</h5></section>
+<section><h2>7. Two-Proportion Z-Test Assumption Checks</h2>
+<p>Before interpreting the Z-test, check whether the data and study design are reasonably aligned with its assumptions.</p>
+<ol>
+<li><strong>Binary outcome:</strong> The outcome must have two possible values. Here, <code>converted</code> is coded as 1 (converted) or 0 (not converted).</li>
+<li><strong>One observation per user:</strong> Each user should contribute only one observation to this analysis.</li>
+<li><strong>Independent groups:</strong> Each user should belong to only one variant (A or B), with no overlap between the groups.</li>
+<li><strong>Independent observations:</strong> Outcomes from different users are assumed to be independent. A unique user ID helps check duplicate records, but it cannot prove independence between users.</li>
+<li><strong>Random assignment:</strong> Random assignment supports a causal interpretation. The available tables do not independently verify how assignment was performed, so this assumption remains unverified.</li>
+<li><strong>Large-sample condition:</strong> Under the null hypothesis, expected successes and failures should be sufficiently large in both groups. We use the conservative rule that each expected count should be at least 10.</li>
+</ol></section>
+<pre><code>print("Z-test assumption checks")
+
+# Outcome must be binary.
+outcome_values = set(experiment_df["converted"].dropna().unique())
+print("Binary outcome:", outcome_values.issubset({0, 1}))
+assert outcome_values.issubset({0, 1})
+
+# Each user should appear once in the extracted cohort.
+print("One row per user:", experiment_df["user_id"].is_unique)
+assert experiment_df["user_id"].is_unique
+
+# The cohort should contain exactly the two intended variants.
+variants = set(experiment_df["variant"].dropna().unique())
+print("Exactly variants A and B:", variants == {"A", "B"})
+assert variants == {"A", "B"}
+
+# Expected counts under the null use the pooled conversion rate.
+pooled_rate_for_assumptions = experiment_df["converted"].mean()
+
+for variant, group in experiment_df.groupby("variant"):
+    n = len(group)
+    expected_successes = n * pooled_rate_for_assumptions
+    expected_failures = n * (1 - pooled_rate_for_assumptions)
+
+    print(f"\\nVariant {variant}")
+    print("Expected successes:", round(expected_successes, 2))
+    print("Expected failures:", round(expected_failures, 2))
+
+    assert expected_successes &gt;= 10
+    assert expected_failures &gt;= 10
+
+print("\\nLarge-sample condition: passed (all expected counts are at least 10).")</code></pre>
+<section><p><strong>Assumption assessment</strong></p>
+<ul>
+<li>Binary outcome: <strong>Passed</strong>.</li>
+<li>One record per user in the extracted cohort: <strong>Passed</strong>.</li>
+<li>Two intended variants present: <strong>Passed</strong>.</li>
+<li>Large-sample condition: <strong>Passed</strong>; the expected successes and failures are well above 10 in both groups.</li>
+<li>Independence between users: <strong>Assumed</strong>, not fully verifiable from these tables.</li>
+<li>Random assignment and consistent variant delivery: <strong>Not verified</strong>.</li>
+</ul>
+<p>The numerical checks support using the two-proportion Z-test for this dataset. However, because randomization and user-level independence cannot be established from the available tables alone, interpret the result as an association in this cohort rather than definitive causal proof.</p></section>
+<section><h2>8. Statistical Significance Test</h2>
+<p>A two-proportion Z-test is used to determine whether the difference in conversion rates between the control and treatment groups is statistically significant.</p>
+<ul>
+<li>Null Hypothesis (H₀): There is no difference in conversion rates between A and B.</li>
+<li>Alternative Hypothesis (H₁): There is a difference in conversion rates between A and B.</li>
+<li>Significance Level (α): 0.05</li>
+</ul>
+<p>A two-sided test is used because we want to check for a difference in either direction.</p></section>
+<pre><code>from scipy.stats import norm
+import numpy as np
+
+# Extract group values
+group_a = conversion_summary[conversion_summary["variant"] == "A"].iloc[0]
+group_b = conversion_summary[conversion_summary["variant"] == "B"].iloc[0]
+
+n_a = group_a["assigned_users"]
+n_b = group_b["assigned_users"]
+
+x_a = group_a["converted_users"]
+x_b = group_b["converted_users"]
+
+p_a = x_a / n_a
+p_b = x_b / n_b
+
+# Pooled conversion rate
+pooled_rate = (x_a + x_b) / (n_a + n_b)
+
+# Standard error and Z-statistic
+standard_error = np.sqrt(
+    pooled_rate * (1 - pooled_rate) * (1/n_a + 1/n_b)
+)
+
+z_stat = (p_b - p_a) / standard_error
+
+# Two-sided p-value
+p_value = 2 * norm.sf(abs(z_stat))
+
+print(f"Z-statistic: {z_stat:.4f}")
+print(f"P-value: {p_value:.4f}")
+
+if p_value &lt; 0.05:
+    print("Result: Statistically significant difference.")
+else:
+    print("Result: No statistically significant difference.")</code></pre>
+<pre class="output">Z-statistic: 1.0580
+P-value: 0.2900
+Result: No statistically significant difference.
+</pre>
+<section><h3>Interpretation:</h3>
+<ul>
+<li>Variant B had a 1.33 percentage-point higher observed conversion rate.</li>
+<li>However, the p-value (0.29) is greater than the 0.05 significance threshold.</li>
+<li>We fail to reject the null hypothesis. There isn't sufficient statistical evidence to conclude that the two variants have different conversion rates.</li>
+<p>This does not prove both variants are equally effective.</p>
+</ul></section>
+<section><h2>9. Confidence Interval Analysis</h2>
+<p>Calculate a 95% confidence interval for the difference in paid conversion rates (Variant B minus Variant A). The interval estimates a plausible range for the underlying difference in conversion rates.</p></section>
+<pre><code># Calculate the unpooled standard error for the difference in proportions.
+difference = p_b - p_a
+
+ci_standard_error = np.sqrt(
+    (p_a * (1 - p_a) / n_a) +
+    (p_b * (1 - p_b) / n_b)
+)
+
+ci_lower = difference - 1.96 * ci_standard_error
+ci_upper = difference + 1.96 * ci_standard_error
+
+print(f"Conversion rate difference: {difference * 100:.2f} percentage points")
+print(
+    "95% Confidence Interval: "
+    f"({ci_lower * 100:.2f}, {ci_upper * 100:.2f}) percentage points"
+)</code></pre>
+<pre class="output">Conversion rate difference: 1.33 percentage points
+95% Confidence Interval: (-1.13, 3.78) percentage points
+</pre>
+<section><p>The 95% confidence interval ranges from <strong>-1.13 to +3.78 percentage points</strong>. Because the interval includes zero, the data are compatible with no difference between the variants. This is consistent with the two-sided z-test result (p = 0.29).</p></section>
+<section><h2>10. Conversion Rate Visualization</h2></section>
+<pre><code>import matplotlib.pyplot as plt
+
+plt.figure(figsize=(7, 5))
+
+plt.bar(
+    conversion_summary["variant"],
+    conversion_summary["conversion_rate"],
+    width=0.5
+)
+
+plt.title("Conversion Rate Comparison: Variant A vs Variant B")
+plt.xlabel("Experiment Variant")
+plt.ylabel("Conversion Rate (%)")
+plt.ylim(0, 25)
+
+for i, value in enumerate(conversion_summary["conversion_rate"]):
+    plt.text(i, value + 0.4, f"{value:.2f}%", ha="center")
+
+plt.tight_layout()
+plt.show()</code></pre>
+<pre class="output">&lt;Figure size 700x500 with 1 Axes&gt;</pre>
+<section><h2>11. Business Interpretation</h2>
+<p>Variant B recorded a paid conversion rate of 19.26%, compared with 17.93% for Variant A. This is an observed improvement of 1.33 percentage points (approximately 7.42% relative lift).</p>
+<p>However, the two-proportion z-test returned a p-value of 0.29, and the 95% confidence interval ranged from -1.13 to +3.78 percentage points. The result is not statistically significant at the 5% level.</p>
+<p><strong>Business recommendation:</strong> Do not roll out Variant B solely on the basis of this cohort. Verify the experiment's randomization and implementation, and consider a properly powered follow-up test before making a rollout decision.</p></section>
+<section><h2>12. Limitations</h2>
+<ol>
+<li><strong>Single cohort:</strong> The analysis focuses on users assigned during October 2024; results may differ in other periods.</li>
+<li><strong>Randomization not verified:</strong> The available tables do not independently establish that users were randomly assigned or that the variants were delivered consistently.</li>
+<li><strong>Conversion measurement:</strong> Conversion means starting a paid subscription within 30 days of assignment. Trial starts, engagement, and longer-term retention are outside this analysis.</li>
+<li><strong>Statistical uncertainty:</strong> The confidence interval is fairly wide and includes both a small negative effect and a potentially meaningful positive effect.</li>
+<li><strong>Business impact:</strong> This analysis evaluates paid conversion only; it does not establish effects on revenue, retention, or customer lifetime value.</li>
+</ol>
+<p>The October assignment cohort runs from October 1 through October 31. Each user's outcome is observed for the 30 days following their own assignment date; therefore, the outcome window extends into November for October assignees.</p></section>
+<section><h2>13. Final Summary</h2>
+<p>This analysis compared two paywall onboarding variants using an October 2024 assignment cohort of <strong>3,854 users</strong>.</p>
+<p>| Metric | Variant A | Variant B | |---|---:|---:| | Assigned users | 1,907 | 1,947 | | Paid conversions | 342 | 375 | | Conversion rate | 17.93% | 19.26% |</p>
+<ul>
+<li>Observed difference (B − A): <strong>+1.33 percentage points</strong>.</li>
+<li>Relative lift: <strong>+7.42%</strong>.</li>
+<li>Two-proportion z-test: <strong>z = 1.0580, p = 0.2900</strong>.</li>
+<li>95% confidence interval for the difference: <strong>-1.13 to +3.78 percentage points</strong>.</li>
+</ul>
+<p>The analysis did not find a statistically significant difference in paid conversion between the two variants. Variant B had the higher observed rate, but the available evidence is insufficient to conclude that it performs better.</p>
+<p><strong>Final takeaway:</strong> Treat this result as inconclusive rather than proof that the variants are equal. Verify random assignment and consider a follow-up experiment with a pre-defined sample size and success metric before rollout.</p></section><footer><hr>Generated from <code>notebooks/05_ab_testing.ipynb</code>.</footer></body></html>
