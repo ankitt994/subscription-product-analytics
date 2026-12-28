@@ -13,8 +13,9 @@
 ## Pending
 
 - [ ] Confirm permission or a license that allows redistribution of the original source CSVs before considering any public dataset upload.
-- [ ] Complete the six analysis modules, validate the outputs, and then document findings and recommendations.
-- [ ] Add SciPy and Matplotlib to `requirements.txt` when analysis code actually uses them.
+- [x] Complete the A/B testing analysis for the October 2024 assignment cohort and publish the notebook at `notebooks/05_ab_testing.ipynb`.
+- [x] Add the notebook's Python dependencies (SQLAlchemy, psycopg2-binary, SciPy, and Matplotlib) to `requirements.txt`.
+- [ ] Complete the five remaining analysis modules, validate the outputs, and document findings and recommendations.
 
 ## Local data inventory
 
@@ -36,8 +37,15 @@ Combined on-disk CSV size is 18,420,147 bytes (about 17.6 MiB). Redistribution p
 
 ## Findings and charts
 
-No analysis modules have been completed in this project setup, so there are no new analytical findings or charts to report.
+### A/B testing — completed
+
+- October 2024 assignment cohort: 3,854 users (A: 1,907; B: 1,947).
+- Paid conversion: A = 17.93% (342); B = 19.26% (375).
+- Observed difference (B − A): +1.33 percentage points; relative lift: +7.42%.
+- Two-proportion z-test: z = 1.0580, p = 0.2900; not statistically significant at α = 0.05.
+- 95% confidence interval for the difference: -1.13 to +3.78 percentage points.
+- Interpretation: insufficient evidence to conclude that Variant B performs better. Random assignment was not independently verified from the available tables.
 
 ## Current GitHub state
 
-The initial setup is committed and pushed to the personal `main` branch. This documentation revision is local and has not been committed or pushed. The public repository contains project code and documentation but no datasets.
+The A/B testing notebook, README, requirements, and progress documentation are committed directly to the personal `main` branch. The public repository contains project code and documentation but no datasets.
