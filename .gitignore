@@ -1,0 +1,42 @@
+# Python runtime artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Local environment and credentials
+.env
+.env.*
+*.env
+*.pem
+*.key
+*credentials*
+*secret*
+.pgpass
+pg_service.conf
+.pg_service.conf
+postgresql.conf
+postgresql.auto.conf
+
+# Database exports and local scratch files
+*.sql.gz
+*.dump
+*.backup
+*.bak
+*.sqlite
+*.sqlite3
+*.db
+*.log
+*.tmp
+*.temp
+*.swp
+*~
+INITIAL_STAGED_REVIEW.patch
+.DS_Store
+Thumbs.db
+.ipynb_checkpoints/
+
+# Source and derived CSVs are kept local until redistribution permission is verified.
+Data/**/*.csv
+Data/*.csv
