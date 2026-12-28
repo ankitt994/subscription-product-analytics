@@ -2,7 +2,11 @@
 
 ## Current scope
 
-This document establishes definitions and safeguards before analysis. No module results or charts have been produced in this setup task. SQL and Python should use the actual CSV/table fields documented in `DATA_DICTIONARY.md`; database types and constraints for original tables remain unverified because no database connection or original DDL was used.
+This document establishes definitions and safeguards before analysis. No module results or charts have been produced in this setup task. The PostgreSQL types and original-table relationships documented in `DATA_DICTIONARY.md` are based on the schema verified in pgAdmin. The four marketing table definitions match the existing marketing import DDL.
+
+## CSV headers and PostgreSQL schema
+
+Use the original CSV headers when reading source files and the verified PostgreSQL column names when querying the database. Preserve the documented mappings: PostgreSQL generates `events.event_id`, which is absent from `events.csv`; `experiment_assignment.csv` uses `experiment`, which maps to PostgreSQL `experiment_assignment.experiment_name`. Do not treat a database-generated value as a source CSV value or change source headers to match database names.
 
 ## Metric definitions to apply
 
